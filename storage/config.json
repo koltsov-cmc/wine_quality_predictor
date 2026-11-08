@@ -1,0 +1,6 @@
+{
+  "host": "0.0.0.0",
+  "port": 5002,
+  "database": "runtime/storage/wine.db",
+  "features": ["fixed acidity", "volatile acidity", "citric acid", "residual sugar", "chlorides", "free sulfur dioxide", "total sulfur dioxide", "density", "pH", "sulphates", "alcohol"]
+}
