@@ -51,6 +51,19 @@ services:
       - storage
       - ml
 
+  visualization:
+    build:
+      context: .
+      dockerfile: visualization/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      MASTER_URL: http://master:5000
+    volumes:
+      - ./visualization/config.json:/app/visualization/config.json:ro
+    depends_on:
+      - master
+
 volumes:
   collector_logs:
   storage_data:

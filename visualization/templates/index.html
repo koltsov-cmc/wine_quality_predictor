@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wine Quality</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #252525; background: #f5f5f5; }
+    section { background: white; padding: 20px; margin: 16px 0; border: 1px solid #ddd; border-radius: 8px; }
+    h1, h2 { color: #762b43; }
+    label { display: inline-block; margin: 8px 12px 8px 0; }
+    input { display: block; padding: 8px; width: 160px; margin-top: 5px; }
+    button { background: #762b43; color: white; border: 0; padding: 10px 16px; border-radius: 4px; cursor: pointer; margin: 8px 0; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+    .message { background: #e3f4e4; padding: 16px; }
+    .error { background: #ffe5e5; padding: 16px; }
+    .bar { background: #762b43; height: 12px; min-width: 1px; }
+    .scroll { overflow-x: auto; }
+    .inline { display: inline; }
+  </style>
+</head>
+<body>
+  <h1>Wine Quality</h1>
+  <p>Загрузите данные, обучите модель и получите прогноз качества красного вина.</p>
+  {% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if prediction is not none %}<p class="message" role="status">Прогноз качества: <strong>{{ prediction }} из 10</strong></p>{% endif %}
+  <section>
+    <h2>Состояние системы</h2>
+    {% for name, status in services.items() %}<p>{{ name }}: {{ 'работает' if status == 'ok' else 'недоступен' }}</p>{% endfor %}
+    <p>Веб-интерфейс: работает</p>
+  </section>
+  <section>
+    <h2>1. Загрузка данных</h2>
+    <p>По умолчанию загружается весь набор. Повторная загрузка обновляет строки без добавления копий.</p>
+    <form method="post">
+      <input type="hidden" name="action" value="collect">
+      <label>Начальная строка (с нуля)<input name="offset" type="number" min="0" value="{{ offset }}" required></label>
+      <label>Количество строк<input name="limit" type="number" min="1" value="{{ limit }}" required></label>
+      <button type="submit">Загрузить данные</button>
+    </form>
+  </section>
+  <section>
+    <h2>2. Исследование данных</h2>
+    <form method="post"><button name="action" value="data">Обновить данные и состояние</button></form>
+    <p>Строк в хранилище: {{ data.get('count', 'нет связи') }}. Средняя оценка: {{ data.get('average_quality') if data.get('average_quality') is not none else 'нет данных' }}.</p>
+    {% if data.get('distribution') %}
+    <h3>Распределение оценок</h3>
+    <table>
+      <tr><th>Качество</th><th>Количество</th><th>Доля</th></tr>
+      {% for quality, count in data.distribution|dictsort %}
+      <tr><td>{{ quality }}</td><td>{{ count }}</td><td><div class="bar" style="width: {{ 100 * count / data.count }}%"></div></td></tr>
+      {% endfor %}
+    </table>
+    <h3>Первые 10 строк</h3>
+    <div class="scroll"><table>
+      <tr><th>Строка</th>{% for field in config.features %}<th>{{ field }}</th>{% endfor %}<th>Качество</th></tr>
+      {% for row in data.preview %}
+      <tr><td>{{ row.source_id }}</td>{% for field in config.features %}<td>{{ row[field] }}</td>{% endfor %}<td>{{ row.quality }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+  </section>
+  <section>
+    <h2>3. Создание и обучение модели</h2>
+    <p>Создайте модель один раз, затем обучите её. При обучении удаляются дубликаты, данные делятся на обучение (80%) и тест (20%).</p>
+    <form method="post" class="inline"><button name="action" value="model">Создать модель</button></form>
+    <form method="post" class="inline"><button name="action" value="train">Обучить модель</button></form>
+    <p>Состояние: {{ {'not_created': 'не создана', 'created': 'создана', 'trained': 'обучена'}.get(summary.get('status'), 'нет связи') }}.</p>
+    {% if summary.get('status') == 'trained' %}
+    <p>Обучающих строк: {{ summary.train_rows }}. Тестовых строк: {{ summary.test_rows }}.</p>
+    <p>MAE: {{ summary.mae }}. R²: {{ summary.r2 }}. MAE прогноза средним значением: {{ summary.baseline_mae }}.</p>
+    <p>MAE — средняя абсолютная ошибка в баллах, меньше — лучше. R² ближе к 1 — лучше; отрицательное значение означает результат хуже прогноза средним.</p>
+    <h3>Важность признаков</h3>
+    <table>
+      <tr><th>Признак</th><th>Важность</th></tr>
+      {% for field, importance in summary.feature_importance|dictsort(by='value', reverse=true) %}
+      <tr><td>{{ config.features[field].label }}</td><td>{{ (importance * 100)|round(1) }}%</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </section>
+  <section>
+    <h2>4. Прогноз качества</h2>
+    <p>Введите 11 характеристик вина. По умолчанию указана первая строка датасета.</p>
+    <form method="post">
+      <input type="hidden" name="action" value="predict">
+      {% for field, details in config.features.items() %}
+      <label>{{ details.label }}<input name="{{ field }}" type="number" step="any" min="0" value="{{ values[field] }}" required></label>
+      {% endfor %}
+      <div><button type="submit">Получить прогноз</button></div>
+    </form>
+  </section>
+</body>
+</html>
