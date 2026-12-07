@@ -15,6 +15,11 @@ log_file.parent.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(filename=log_file, level=logging.INFO, format="%(asctime)s %(message)s")
 
 
+@app.get("/health")
+def health():
+    return jsonify(status="ok")
+
+
 @app.get("/batch")
 def batch():
     try:

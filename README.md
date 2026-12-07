@@ -1,6 +1,6 @@
-# Wine Quality: Collector, Storage и ML
+# Wine Quality: Collector, Storage, ML и Web Master
 
-Collector читает Wine Quality из CSV порциями, Storage сохраняет строки в SQLite и предоставляет CRUD API, ML готовит данные, обучает модель и предсказывает качество вина.
+Collector читает Wine Quality из CSV порциями, Storage сохраняет строки в SQLite и предоставляет CRUD API, ML готовит данные, обучает модель и предсказывает качество вина. Web Master предоставляет единый API загрузки, просмотра данных и работы с моделью.
 
 ## Файлы
 
@@ -17,13 +17,17 @@ ml/
     app.py
     config.json
     Dockerfile
+master/
+    app.py
+    config.json
+    Dockerfile
 data/
     winequality-red.csv
 requirements.txt
 docker-compose.yml
 ```
 
-Полная ранее реализованная система сохранена в `full_project/`. Эта папка исключена из Docker-сборки и не нужна для запуска текущего проекта. Активные сервисы — Collector, Storage и ML.
+Полная ранее реализованная система сохранена в `full_project/`. Эта папка исключена из Docker-сборки и не нужна для запуска текущего проекта. Активные сервисы — Collector, Storage, ML и Web Master.
 
 ## Запуск локально
 
@@ -55,6 +59,15 @@ python ml/app.py
 ```
 
 ML использует `requests`, `scikit-learn` и `joblib` из общего `requirements.txt`.
+
+Web Master запускается в четвёртом терминале:
+
+```bash
+source .venv/bin/activate
+python master/app.py
+```
+
+Состояние сервисов доступно по адресу [http://localhost:5000/status](http://localhost:5000/status), статистика данных — [http://localhost:5000/data](http://localhost:5000/data).
 
 ## Проверка в браузере
 
@@ -91,6 +104,8 @@ ML использует `requests`, `scikit-learn` и `joblib` из общего
 Для последовательной загрузки запрашивайте следующую порцию с `offset`, равным предыдущему `next_offset`. Когда `records` пуст, данные закончились. Последняя непустая порция может быть меньше `limit`.
 
 Сервис не хранит позицию чтения между запросами. Повторение одного запроса возвращает те же строки.
+
+`GET /health` возвращает `{"status": "ok"}` для проверки доступности Collector из Web Master.
 
 ## Как устроен app.py
 
@@ -138,7 +153,7 @@ docker compose logs storage
 docker compose down
 ```
 
-Compose запускает три отдельных контейнера. CSV и конфигурации подключены для чтения из папки проекта. Журнал Collector сохраняется в Docker volume `collector_logs`, база SQLite — в `storage_data`, модель и метрики — в `ml_data`.
+Compose запускает четыре отдельных контейнера. CSV и конфигурации подключены для чтения из папки проекта. Журнал Collector сохраняется в Docker volume `collector_logs`, база SQLite — в `storage_data`, модель и метрики — в `ml_data`.
 
 Локальный запуск и Docker используют порты 5001 и 5002, поэтому выбирайте один способ запуска.
 
@@ -188,7 +203,7 @@ curl -f 'http://localhost:5001/batch?offset=0&limit=2' | curl -f -X POST 'http:/
 
 Первая команда получает порцию Collector. Символ `|` передаёт её ответ второй команде, а `--data-binary @-` отправляет этот ответ в Storage. Он читает поле `records`, а дополнительные поля ответа Collector не использует. Ожидаемый ответ: `{"saved": 2}`.
 
-Это ручная загрузка исходных данных. ML обращается к Storage самостоятельно; автоматизация Collector → Storage появится на этапе Web Master.
+Это ручная загрузка исходных данных. Web Master выполняет ту же последовательность через `POST /collect`, ML обращается к Storage самостоятельно.
 
 Чтение записей:
 
@@ -223,7 +238,7 @@ curl -X DELETE http://localhost:5002/records/1
 
 ## Docker: кратко для задания
 
-От каждого сервиса требуется отдельный контейнер, собственный Dockerfile и описание в общем Compose. В финальной системе будет минимум пять обязательных сервисов; сейчас подготовлены первые три. Отдельный контейнер для SQLite не нужен: базу открывает приложение Storage.
+От каждого сервиса требуется отдельный контейнер, собственный Dockerfile и описание в общем Compose. В финальной системе будет минимум пять обязательных сервисов; сейчас подготовлены первые четыре. Отдельный контейнер для SQLite не нужен: базу открывает приложение Storage.
 
 | Понятие | Что это в проекте |
 |---|---|
@@ -249,9 +264,9 @@ curl -X DELETE http://localhost:5002/records/1
 
 После изменения Python-кода снова выполните `up --build -d`. Для полного удаления базы и журналов применяется `docker compose down -v`: эта команда удаляет также volumes.
 
-С компьютера API доступны через `localhost:5001`, `localhost:5002` и `localhost:5003`. ML в Docker обращается к Storage по адресу `http://storage:5002`: `localhost` внутри контейнера означает сам этот контейнер.
+С компьютера единый API доступен через `localhost:5000`, отдельные сервисы — через `localhost:5001`, `localhost:5002` и `localhost:5003`. В Docker используются имена сервисов: например, ML обращается к Storage по адресу `http://storage:5002`. `localhost` внутри контейнера означает сам этот контейнер.
 
-На защите покажите три контейнера через `docker compose ps`, загрузите данные, обучите модель и получите прогноз. После остановки и повторного запуска данные и модель должны сохраниться.
+На защите покажите четыре контейнера через `docker compose ps`, загрузите данные, обучите модель и получите прогноз через Web Master. После остановки и повторного запуска данные и модель должны сохраниться.
 
 ## ML Service
 
@@ -306,6 +321,56 @@ curl -f -X POST http://localhost:5003/predict -H 'Content-Type: application/json
 
 Ответ имеет вид `{"quality": 5.12}`. Это демонстрация запроса на известной строке; качество модели оценивается по тестовым метрикам.
 
+## Web Master
+
+Сервис находится в `master/`, слушает порт 5000 и предоставляет единый API пользовательских сценариев. Работает с Collector, Storage и ML только по HTTP.
+
+```text
+Клиент → Web Master → Collector → CSV
+                    → Storage → SQLite
+                    → ML → Storage
+                         → модель и метрики
+```
+
+| Метод и путь | Действие |
+|---|---|
+| `GET /health` | Проверить работу Web Master |
+| `GET /status` | Проверить доступность Collector, Storage и ML |
+| `POST /collect` | Получить порцию Collector и сохранить в Storage |
+| `GET /data` | Получить статистику и первые 10 сырых записей |
+| `POST /model` | Создать модель через ML |
+| `POST /prepare` | Подготовить данные через ML |
+| `POST /train` | Обучить модель через ML |
+| `GET /summary` | Получить состояние и метрики модели |
+| `POST /predict` | Передать 11 признаков и получить прогноз через ML |
+
+`/collect` принимает JSON-объект с целыми `offset` и `limit`: первый неотрицательный, второй положительный. Для `{}` используются 0 и размер порции из конфигурации. Ответ содержит `saved`, `total`, `next_offset`. Следующую порцию запрашивайте с полученным `next_offset`. Пустая порция возвращает `saved=0`, без записи в Storage. Повторная загрузка обновляет строки без добавления копий.
+
+`/data` возвращает `count`, `average_quality`, распределение оценок `distribution` и список `preview`. Для пустого хранилища средняя оценка равна `null`, распределение и список пусты.
+
+`/status` возвращает статус `ok` или `unavailable` для каждого сервиса и `master: ok`. Проверка выполняется через `/health`; она показывает доступность HTTP-приложения. Ответ `/status` имеет код 200 даже при недоступности соседей. Ошибки операций сохраняют код и сообщение исходного сервиса, например 400 до обучения и 409 при повторном создании модели. Ошибка соединения или таймаут возвращают 503.
+
+В `master/config.json` находятся адрес и порт сервиса, адреса соседей, размер порции, таймаут операций `timeout` и проверки состояния `status_timeout` в секундах. В Docker адреса заменяются переменными `COLLECTOR_URL`, `STORAGE_URL`, `ML_URL`. Новых зависимостей для Web Master нет.
+
+### Проверка единого API
+
+При работающих четырёх сервисах:
+
+```bash
+curl -f http://localhost:5000/status
+curl -f -X POST http://localhost:5000/collect -H 'Content-Type: application/json' -d '{}'
+curl -f http://localhost:5000/data
+curl -f -X POST http://localhost:5000/model
+curl -f -X POST http://localhost:5000/train
+curl -f http://localhost:5000/summary
+```
+
+Если модель уже создана, пропустите `/model`. Отдельный `/prepare` необязателен: обучение выполняет подготовку самостоятельно. Для прогноза сохраните запись из `preview` или используйте подготовленный выше `/tmp/wine-record.json`:
+
+```bash
+curl -f -X POST http://localhost:5000/predict -H 'Content-Type: application/json' --data-binary @/tmp/wine-record.json
+```
+
 ## Источник данных
 
 [Wine Quality — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/186/wine+quality). Авторы: P. Cortez, A. Cerdeira, F. Almeida, T. Matos, J. Reis, 2009. [DOI: 10.24432/C56S3T](https://doi.org/10.24432/C56S3T). Лицензия — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -314,4 +379,4 @@ curl -f -X POST http://localhost:5003/predict -H 'Content-Type: application/json
 
 ## Граница текущего этапа
 
-Добавлен самостоятельный ML Service: подготовка данных, создание и обучение модели, тестовые метрики, прогноз и сохранение артефактов. Collector и Storage не изменены. В Compose три сервиса. Web Master и веб-интерфейс будут добавлены следующими этапами. Коммит пользователь создаёт самостоятельно.
+Добавлен Web Master: загрузка Collector → Storage, статистика, маршруты к ML и состояние сервисов. В Collector добавлен `/health`, Storage и ML не изменены. В Compose четыре сервиса. Веб-интерфейс, общий локальный запуск и демонстрационный скрипт будут добавлены следующим этапом. Коммит пользователь создаёт самостоятельно.

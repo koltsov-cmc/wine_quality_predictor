@@ -1,0 +1,10 @@
+{
+  "host": "0.0.0.0",
+  "port": 5000,
+  "collector_url": "http://localhost:5001",
+  "storage_url": "http://localhost:5002",
+  "ml_url": "http://localhost:5003",
+  "timeout": 120,
+  "status_timeout": 3,
+  "batch_size": 1599
+}

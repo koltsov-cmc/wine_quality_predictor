@@ -34,6 +34,23 @@ services:
     depends_on:
       - storage
 
+  master:
+    build:
+      context: .
+      dockerfile: master/Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      COLLECTOR_URL: http://collector:5001
+      STORAGE_URL: http://storage:5002
+      ML_URL: http://ml:5003
+    volumes:
+      - ./master/config.json:/app/master/config.json:ro
+    depends_on:
+      - collector
+      - storage
+      - ml
+
 volumes:
   collector_logs:
   storage_data:
