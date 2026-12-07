@@ -1,0 +1,40 @@
+services:
+  collector:
+    build:
+      context: .
+      dockerfile: collector/Dockerfile
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./collector/config.json:/app/collector/config.json:ro
+      - ./data:/app/data:ro
+      - collector_logs:/app/runtime/collector
+
+  storage:
+    build:
+      context: .
+      dockerfile: storage/Dockerfile
+    ports:
+      - "5002:5002"
+    volumes:
+      - ./storage/config.json:/app/storage/config.json:ro
+      - storage_data:/app/runtime/storage
+
+  ml:
+    build:
+      context: .
+      dockerfile: ml/Dockerfile
+    ports:
+      - "5003:5003"
+    environment:
+      STORAGE_URL: http://storage:5002
+    volumes:
+      - ./ml/config.json:/app/ml/config.json:ro
+      - ml_data:/app/runtime/ml
+    depends_on:
+      - storage
+
+volumes:
+  collector_logs:
+  storage_data:
+  ml_data:

@@ -1,0 +1,6 @@
+.venv
+.git
+__pycache__
+runtime
+full_project
+*.pdf

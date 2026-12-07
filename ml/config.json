@@ -1,0 +1,14 @@
+{
+  "host": "0.0.0.0",
+  "port": 5003,
+  "storage_url": "http://localhost:5002",
+  "timeout": 30,
+  "model_file": "runtime/ml/model.joblib",
+  "summary_file": "runtime/ml/summary.json",
+  "test_size": 0.2,
+  "random_state": 42,
+  "n_estimators": 100,
+  "max_depth": 8,
+  "min_samples": 20,
+  "features": ["fixed acidity", "volatile acidity", "citric acid", "residual sugar", "chlorides", "free sulfur dioxide", "total sulfur dioxide", "density", "pH", "sulphates", "alcohol"]
+}
