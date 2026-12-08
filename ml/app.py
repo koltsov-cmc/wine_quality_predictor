@@ -5,10 +5,13 @@ import sys
 
 import joblib
 import requests
+from catboost import CatBoostRegressor
 from flask import Flask, abort, jsonify, request
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import MinMaxScaler
 from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -51,8 +54,24 @@ def prepare_records():
     records = list(unique.values())
     if len(records) < config["min_samples"]:
         abort(400, f"Для обучения загрузите не менее {config['min_samples']} уникальных записей.")
+    x = [[record[field] for field in config["features"]] for record in records]
+    y = [record["quality"] for record in records]
+    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=config["test_size"], random_state=config["random_state"])
+    return records, x_train, x_test, y_train, y_test
+
+
+def save_processed(records, scaler=None):
+    if scaler is not None:
+        x = [[record[field] for field in config["features"]] for record in records]
+        records = [dict(zip(config["features"], values), quality=record["quality"], source_id=record["source_id"]) for record, values in zip(records, scaler.transform(x).tolist())]
     call_storage("PUT", "processed", {"records": records})
-    return records
+
+
+def describe_model(model):
+    estimator = model.steps[-1][1] if isinstance(model, Pipeline) else model
+    fields = ["iterations", "depth", "learning_rate"] if isinstance(estimator, CatBoostRegressor) else ["n_estimators", "max_depth"]
+    parameters = estimator.get_params()
+    return dict({field: parameters[field] for field in fields}, model=type(estimator).__name__, normalize=isinstance(model, Pipeline))
 
 
 def save_model(model, summary):
@@ -67,42 +86,54 @@ def health():
 
 @app.post("/model")
 def create_model():
-    model = RandomForestRegressor(n_estimators=config["n_estimators"], max_depth=config["max_depth"], random_state=config["random_state"])
-    summary = {"status": "created", "model": "RandomForestRegressor", "n_estimators": model.n_estimators, "max_depth": model.max_depth}
+    data = request.get_json() if request.data else {}
+    if not isinstance(data, dict):
+        abort(400, "Тело запроса должно быть JSON-объектом.")
+    name = data.get("model", config["model"])
+    normalize = data.get("normalize", config["normalize"])
+    if name not in ["random_forest", "catboost"] or not isinstance(normalize, bool):
+        abort(400, "Выберите random_forest или catboost и передайте normalize как true или false.")
+    if name == "catboost":
+        model = CatBoostRegressor(**config["catboost"], random_seed=config["random_state"], verbose=False, allow_writing_files=False, allow_const_label=True)
+    else:
+        model = RandomForestRegressor(n_estimators=config["n_estimators"], max_depth=config["max_depth"], random_state=config["random_state"])
+    if normalize:
+        model = Pipeline([("scaler", MinMaxScaler(clip=True)), ("model", model)])
+    summary = dict(describe_model(model), status="created")
     save_model(model, summary)
     return jsonify(summary), 201
 
 
 @app.post("/prepare")
 def prepare():
-    return jsonify(prepared=len(prepare_records()))
+    records, x_train, *_ = prepare_records()
+    normalize = isinstance(joblib.load(model_file), Pipeline) if model_file.exists() else config["normalize"]
+    save_processed(records, MinMaxScaler(clip=True).fit(x_train) if normalize else None)
+    return jsonify(prepared=len(records))
 
 
 @app.post("/train")
 def train():
     if not model_file.exists():
         abort(400, "Сначала создайте модель.")
-    records = prepare_records()
-    x = [[record[field] for field in config["features"]] for record in records]
-    y = [record["quality"] for record in records]
-    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=config["test_size"], random_state=config["random_state"])
+    records, x_train, x_test, y_train, y_test = prepare_records()
     model = joblib.load(model_file)
-    if hasattr(model, "named_steps"):
-        model = model.named_steps["forest"]
     model.fit(x_train, y_train)
     predictions = model.predict(x_test)
+    estimator = model.steps[-1][1] if isinstance(model, Pipeline) else model
+    importances = estimator.feature_importances_.tolist()
+    total_importance = sum(importances)
     summary = {
+        **describe_model(model),
         "status": "trained",
-        "model": "RandomForestRegressor",
-        "n_estimators": model.n_estimators,
-        "max_depth": model.max_depth,
         "train_rows": len(x_train),
         "test_rows": len(x_test),
         "mae": round(mean_absolute_error(y_test, predictions), 4),
         "r2": round(r2_score(y_test, predictions), 4),
         "baseline_mae": round(mean_absolute_error(y_test, [sum(y_train) / len(y_train)] * len(y_test)), 4),
-        "feature_importance": dict(zip(config["features"], model.feature_importances_.tolist()))
+        "feature_importance": dict(zip(config["features"], [value / total_importance if total_importance else 0 for value in importances]))
     }
+    save_processed(records, model.steps[0][1] if isinstance(model, Pipeline) else None)
     save_model(model, summary)
     return jsonify(summary)
 
@@ -110,7 +141,7 @@ def train():
 @app.get("/summary")
 def summary():
     if not summary_file.exists():
-        return jsonify(status="not_created")
+        return jsonify(status="not_created", model="CatBoostRegressor" if config["model"] == "catboost" else "RandomForestRegressor", normalize=config["normalize"])
     return jsonify(json.loads(summary_file.read_text(encoding="utf-8")))
 
 

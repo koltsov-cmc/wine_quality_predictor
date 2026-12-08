@@ -64,7 +64,10 @@ def data():
 
 @app.post("/model")
 def create_model():
-    return jsonify(call_service("ml", "POST", "/model")), 201
+    data = request.get_json() if request.data else {}
+    if not isinstance(data, dict):
+        abort(400, "Тело запроса должно быть JSON-объектом.")
+    return jsonify(call_service("ml", "POST", "/model", data)), 201
 
 
 @app.post("/prepare")

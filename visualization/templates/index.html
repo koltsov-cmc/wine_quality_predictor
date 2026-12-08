@@ -10,6 +10,8 @@
     h1, h2 { color: #762b43; }
     label { display: inline-block; margin: 8px 12px 8px 0; }
     input { display: block; padding: 8px; width: 160px; margin-top: 5px; }
+    select { display: block; padding: 8px; margin-top: 5px; }
+    input[type="checkbox"] { display: inline; width: auto; }
     button { background: #762b43; color: white; border: 0; padding: 10px 16px; border-radius: 4px; cursor: pointer; margin: 8px 0; }
     table { border-collapse: collapse; width: 100%; }
     th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
@@ -64,10 +66,26 @@
   </section>
   <section>
     <h2>3. Создание и обучение модели</h2>
-    <p>Создание модели заменяет предыдущую и сбрасывает обучение и метрики. После создания модели или замены данных обучите её заново. При обучении удаляются дубликаты, данные делятся на обучение (80%) и тест (20%).</p>
-    <form method="post" class="inline"><button name="action" value="model">Создать модель</button></form>
+    <p>Выберите алгоритм и режим нормализации, затем создайте и обучите модель. Создание заменяет прежнюю модель и сбрасывает метрики. Данные делятся на обучение (80%) и тест (20%).</p>
+    <form method="post">
+      <input type="hidden" name="action" value="model">
+      <label>Алгоритм<select name="model">
+        <option value="random_forest" {% if selected_model == 'random_forest' %}selected{% endif %}>RandomForest</option>
+        <option value="catboost" {% if selected_model == 'catboost' %}selected{% endif %}>CatBoost</option>
+      </select></label>
+      <label><input type="checkbox" name="normalize" {% if normalize %}checked{% endif %}> Нормализация MinMax (0–1)</label>
+      <button type="submit">Создать модель</button>
+    </form>
     <form method="post" class="inline"><button name="action" value="train">Обучить модель</button></form>
     <p>Состояние: {{ {'not_created': 'не создана', 'created': 'создана', 'trained': 'обучена'}.get(summary.get('status'), 'нет связи') }}.</p>
+    {% if summary.get('status') in ['created', 'trained'] %}
+    <p>Текущая модель: <strong>{{ summary.model }}</strong>. Нормализация: <strong>{{ 'MinMax (0–1)' if summary.get('normalize', False) else 'выключена' }}</strong>.</p>
+    {% if summary.model == 'CatBoostRegressor' %}
+    <p>Итераций: {{ summary.iterations }}. Глубина: {{ summary.depth }}. Скорость обучения: {{ summary.learning_rate }}.</p>
+    {% else %}
+    <p>Деревьев: {{ summary.n_estimators }}. Максимальная глубина: {{ summary.max_depth }}.</p>
+    {% endif %}
+    {% endif %}
     {% if summary.get('status') == 'trained' %}
     <p>Обучающих строк: {{ summary.train_rows }}. Тестовых строк: {{ summary.test_rows }}.</p>
     <h3>Качество на тестовой выборке</h3>
@@ -89,7 +107,7 @@
   </section>
   <section>
     <h2>4. Прогноз качества</h2>
-    <p>Введите 11 характеристик вина. По умолчанию указана первая строка датасета.</p>
+    <p>Введите 11 характеристик вина в исходных единицах. Если нормализация включена, она применяется автоматически. По умолчанию указана первая строка датасета.</p>
     <form method="post">
       <input type="hidden" name="action" value="predict">
       {% for field, details in config.features.items() %}

@@ -41,6 +41,8 @@ def index():
     offset = request.form.get("offset", "0")
     limit = request.form.get("limit", str(config["batch_size"]))
     values = {field: details["value"] for field, details in config["features"].items()}
+    selected_model = request.form.get("model")
+    normalize = "normalize" in request.form if request.form.get("action") == "model" else None
     try:
         if request.method == "POST":
             action = request.form["action"]
@@ -48,7 +50,7 @@ def index():
                 result = call_master("POST", "/collect", {"offset": int(offset), "limit": int(limit)})
                 message = f"Набор данных заменён. Загружено строк: {result['saved']}."
             elif action == "model":
-                call_master("POST", "/model")
+                call_master("POST", "/model", {"model": selected_model, "normalize": normalize})
                 message = "Создана новая необученная модель. Теперь её можно обучить."
             elif action == "train":
                 call_master("POST", "/train")
@@ -69,7 +71,10 @@ def index():
         except requests.RequestException as exception:
             results[path] = {}
             error = error or error_message(exception)
-    return render_template("index.html", config=config, values=values, offset=offset, limit=limit, message=message, error=error, prediction=prediction, services=results["status"], data=results["data"], summary=results["summary"])
+    summary = results["summary"]
+    selected_model = selected_model or ("catboost" if summary.get("model") == "CatBoostRegressor" else "random_forest")
+    normalize = normalize if normalize is not None else summary.get("normalize", False)
+    return render_template("index.html", config=config, values=values, offset=offset, limit=limit, selected_model=selected_model, normalize=normalize, message=message, error=error, prediction=prediction, services=results["status"], data=results["data"], summary=summary)
 
 
 @app.errorhandler(HTTPException)

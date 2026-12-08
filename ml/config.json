@@ -3,10 +3,13 @@
   "timeout": 30,
   "model_file": "runtime/ml/model.joblib",
   "summary_file": "runtime/ml/summary.json",
+  "model": "random_forest",
+  "normalize": false,
   "test_size": 0.2,
   "random_state": 42,
   "n_estimators": 100,
   "max_depth": 8,
+  "catboost": {"iterations": 300, "depth": 6, "learning_rate": 0.05, "thread_count": 2},
   "min_samples": 5,
   "features": ["fixed acidity", "volatile acidity", "citric acid", "residual sugar", "chlorides", "free sulfur dioxide", "total sulfur dioxide", "density", "pH", "sulphates", "alcohol"]
 }
