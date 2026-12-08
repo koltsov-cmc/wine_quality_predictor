@@ -1,16 +1,17 @@
-import json
-import os
 from pathlib import Path
+import sys
 
 import requests
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
-project_dir = Path(__file__).resolve().parent.parent
-config = json.loads((project_dir / "visualization/config.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import load_config, service_url
+
+config = load_config("visualization")
 app = Flask(__name__)
 app.json.ensure_ascii = False
-master_url = os.getenv("MASTER_URL", config["master_url"])
+master_url = service_url("master")
 
 
 def call_master(method, path, data=None):
@@ -45,11 +46,10 @@ def index():
             action = request.form["action"]
             if action == "collect":
                 result = call_master("POST", "/collect", {"offset": int(offset), "limit": int(limit)})
-                offset = str(result["next_offset"])
-                message = f"Сохранено строк: {result['saved']}. Следующая начальная строка: {offset}."
+                message = f"Набор данных заменён. Загружено строк: {result['saved']}."
             elif action == "model":
                 call_master("POST", "/model")
-                message = "Модель создана. Теперь её можно обучить."
+                message = "Создана новая необученная модель. Теперь её можно обучить."
             elif action == "train":
                 call_master("POST", "/train")
                 message = "Модель обучена. Результаты показаны ниже."
@@ -84,4 +84,4 @@ def internal_error(error):
 
 
 if __name__ == "__main__":
-    app.run(host=config["host"], port=config["port"])
+    app.run(host=config["host"], port=config["port"], load_dotenv=False)

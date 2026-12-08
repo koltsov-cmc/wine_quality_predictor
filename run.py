@@ -1,19 +1,17 @@
-import json
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import time
 
-project_dir = Path(__file__).resolve().parent
-config = json.loads((project_dir / "visualization/config.json").read_text(encoding="utf-8"))
+from config import project_dir, service_url
+
 processes = []
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
 try:
     for service in ["collector", "storage", "ml", "master", "visualization"]:
         processes.append(subprocess.Popen([sys.executable, str(project_dir / service / "app.py")], cwd=project_dir))
-    print(f"Откройте http://localhost:{config['port']}. Для остановки нажмите Ctrl+C.", flush=True)
+    print(f"Откройте {service_url('visualization')}. Для остановки нажмите Ctrl+C.", flush=True)
     while all(process.poll() is None for process in processes):
         time.sleep(0.2)
     raise SystemExit(next(process.returncode for process in processes if process.returncode is not None) or 1)

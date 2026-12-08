@@ -1,16 +1,17 @@
-import json
-import os
 from pathlib import Path
+import sys
 
 import requests
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-project_dir = Path(__file__).resolve().parent.parent
-config = json.loads((project_dir / "master/config.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import load_config, service_url
+
+config = load_config("master")
 app = Flask(__name__)
 app.json.ensure_ascii = False
-services = {name: os.getenv(name.upper() + "_URL", config[name + "_url"]) for name in ["collector", "storage", "ml"]}
+services = {name: service_url(name) for name in ["collector", "storage", "ml"]}
 
 
 def call_service(name, method, path, data=None, params=None, timeout=None):
@@ -46,9 +47,7 @@ def collect():
     if type(offset) is not int or type(limit) is not int or offset < 0 or limit < 1:
         abort(400, "offset должен быть целым неотрицательным числом, limit — целым положительным.")
     batch = call_service("collector", "GET", "/batch", params={"offset": offset, "limit": limit})
-    saved = 0
-    if batch["records"]:
-        saved = call_service("storage", "POST", "/records", {"records": batch["records"]}, params={"kind": "raw"})["saved"]
+    saved = call_service("storage", "PUT", "/records", {"records": batch["records"]}, params={"kind": "raw"})["saved"]
     return jsonify(saved=saved, total=batch["total"], next_offset=batch["next_offset"])
 
 
@@ -118,4 +117,4 @@ def internal_error(error):
 
 
 if __name__ == "__main__":
-    app.run(host=config["host"], port=config["port"])
+    app.run(host=config["host"], port=config["port"], load_dotenv=False)

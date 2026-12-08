@@ -2,12 +2,15 @@ import json
 import math
 import sqlite3
 from pathlib import Path
+import sys
 
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-project_dir = Path(__file__).resolve().parent.parent
-config = json.loads((project_dir / "storage/config.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import load_config, project_dir
+
+config = load_config("storage")
 app = Flask(__name__)
 app.json.ensure_ascii = False
 
@@ -47,12 +50,17 @@ def read_records():
 
 
 @app.post("/records")
+@app.put("/records")
 def create_records():
     kind = get_kind()
     records = request.get_json()["records"]
-    if not isinstance(records, list) or not records:
-        abort(400, "Передайте непустой список records.")
+    if not isinstance(records, list) or (not records and request.method == "POST"):
+        abort(400, "Передайте список records, непустой для POST.")
     with sqlite3.connect(database_file) as database:
+        if request.method == "PUT":
+            database.execute("DELETE FROM records WHERE kind = ?", (kind,))
+            if kind == "raw":
+                database.execute("DELETE FROM records WHERE kind = 'processed'")
         for record in records:
             wine = validate_wine(record)
             source_id = int(record["source_id"])
@@ -118,4 +126,4 @@ def database_error(error):
 
 
 if __name__ == "__main__":
-    app.run(host=config["host"], port=config["port"])
+    app.run(host=config["host"], port=config["port"], load_dotenv=False)

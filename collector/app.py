@@ -1,12 +1,14 @@
 import csv
-import json
 import logging
 from pathlib import Path
+import sys
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-project_dir = Path(__file__).resolve().parent.parent
-config = json.loads((project_dir / "collector/config.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import load_config, project_dir
+
+config = load_config("collector")
 app = Flask(__name__)
 app.json.ensure_ascii = False
 
@@ -55,4 +57,4 @@ def file_error(error):
 
 
 if __name__ == "__main__":
-    app.run(host=config["host"], port=config["port"])
+    app.run(host=config["host"], port=config["port"], load_dotenv=False)

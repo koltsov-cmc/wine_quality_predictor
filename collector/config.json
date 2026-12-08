@@ -1,6 +1,5 @@
 {
   "host": "0.0.0.0",
-  "port": 5001,
   "dataset": "data/winequality-red.csv",
   "log_file": "runtime/collector/downloads.log",
   "batch_size": 1599

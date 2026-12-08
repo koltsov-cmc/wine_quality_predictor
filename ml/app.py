@@ -1,7 +1,7 @@
 import json
 import math
-import os
 from pathlib import Path
+import sys
 
 import joblib
 import requests
@@ -11,11 +11,13 @@ from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import train_test_split
 from werkzeug.exceptions import HTTPException
 
-project_dir = Path(__file__).resolve().parent.parent
-config = json.loads((project_dir / "ml/config.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import load_config, project_dir, service_url
+
+config = load_config("ml")
 app = Flask(__name__)
 app.json.ensure_ascii = False
-storage_url = os.getenv("STORAGE_URL", config["storage_url"])
+storage_url = service_url("storage")
 model_file = project_dir / config["model_file"]
 summary_file = project_dir / config["summary_file"]
 model_file.parent.mkdir(parents=True, exist_ok=True)
@@ -49,8 +51,7 @@ def prepare_records():
     records = list(unique.values())
     if len(records) < config["min_samples"]:
         abort(400, f"Для обучения загрузите не менее {config['min_samples']} уникальных записей.")
-    call_storage("DELETE", "processed")
-    call_storage("POST", "processed", {"records": records})
+    call_storage("PUT", "processed", {"records": records})
     return records
 
 
@@ -66,8 +67,6 @@ def health():
 
 @app.post("/model")
 def create_model():
-    if model_file.exists():
-        abort(409, "Модель уже создана. Для повторного обучения используйте /train.")
     model = RandomForestRegressor(n_estimators=config["n_estimators"], max_depth=config["max_depth"], random_state=config["random_state"])
     summary = {"status": "created", "model": "RandomForestRegressor", "n_estimators": model.n_estimators, "max_depth": model.max_depth}
     save_model(model, summary)
@@ -88,6 +87,8 @@ def train():
     y = [record["quality"] for record in records]
     x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=config["test_size"], random_state=config["random_state"])
     model = joblib.load(model_file)
+    if hasattr(model, "named_steps"):
+        model = model.named_steps["forest"]
     model.fit(x_train, y_train)
     predictions = model.predict(x_test)
     summary = {
@@ -150,4 +151,4 @@ def internal_error(error):
 
 
 if __name__ == "__main__":
-    app.run(host=config["host"], port=config["port"])
+    app.run(host=config["host"], port=config["port"], load_dotenv=False)

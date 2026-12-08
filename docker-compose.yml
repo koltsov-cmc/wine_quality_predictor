@@ -4,8 +4,11 @@ services:
       context: .
       dockerfile: collector/Dockerfile
     ports:
-      - "5001:5001"
+      - "${COLLECTOR_PORT}:${COLLECTOR_PORT}"
+    environment:
+      COLLECTOR_PORT: ${COLLECTOR_PORT}
     volumes:
+      - ./.env:/app/.env:ro
       - ./collector/config.json:/app/collector/config.json:ro
       - ./data:/app/data:ro
       - collector_logs:/app/runtime/collector
@@ -15,8 +18,11 @@ services:
       context: .
       dockerfile: storage/Dockerfile
     ports:
-      - "5002:5002"
+      - "${STORAGE_PORT}:${STORAGE_PORT}"
+    environment:
+      STORAGE_PORT: ${STORAGE_PORT}
     volumes:
+      - ./.env:/app/.env:ro
       - ./storage/config.json:/app/storage/config.json:ro
       - storage_data:/app/runtime/storage
 
@@ -25,10 +31,12 @@ services:
       context: .
       dockerfile: ml/Dockerfile
     ports:
-      - "5003:5003"
+      - "${ML_PORT}:${ML_PORT}"
     environment:
-      STORAGE_URL: http://storage:5002
+      ML_PORT: ${ML_PORT}
+      STORAGE_URL: http://storage:${STORAGE_PORT}
     volumes:
+      - ./.env:/app/.env:ro
       - ./ml/config.json:/app/ml/config.json:ro
       - ml_data:/app/runtime/ml
     depends_on:
@@ -39,12 +47,14 @@ services:
       context: .
       dockerfile: master/Dockerfile
     ports:
-      - "5000:5000"
+      - "${MASTER_PORT}:${MASTER_PORT}"
     environment:
-      COLLECTOR_URL: http://collector:5001
-      STORAGE_URL: http://storage:5002
-      ML_URL: http://ml:5003
+      MASTER_PORT: ${MASTER_PORT}
+      COLLECTOR_URL: http://collector:${COLLECTOR_PORT}
+      STORAGE_URL: http://storage:${STORAGE_PORT}
+      ML_URL: http://ml:${ML_PORT}
     volumes:
+      - ./.env:/app/.env:ro
       - ./master/config.json:/app/master/config.json:ro
     depends_on:
       - collector
@@ -56,10 +66,12 @@ services:
       context: .
       dockerfile: visualization/Dockerfile
     ports:
-      - "8080:8080"
+      - "${VISUALIZATION_PORT}:${VISUALIZATION_PORT}"
     environment:
-      MASTER_URL: http://master:5000
+      VISUALIZATION_PORT: ${VISUALIZATION_PORT}
+      MASTER_URL: http://master:${MASTER_PORT}
     volumes:
+      - ./.env:/app/.env:ro
       - ./visualization/config.json:/app/visualization/config.json:ro
     depends_on:
       - master
